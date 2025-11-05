@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tıbbi Terminoloji Kelime Oyunu — 4–5 Harf</title>
+  <style>
+    :root{
+      --blue:#0b74ff; --blue-dark:#0a58ca; --bg:#f2f7ff; --panel:#ffffff; --ok:#22c55e; --bad:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(135deg, var(--bg), #fff);
+      min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+    }
+    .wrap{
+      width:min(720px, 100%); background:var(--panel); border-radius:16px; padding:24px;
+      box-shadow:0 10px 30px rgba(0,0,0,.12);
+    }
+    h1{margin:0 0 8px; color:#0b3b6f; font-size:clamp(20px,2.5vw,28px)}
+    .sub{color:#42607f; margin-bottom:18px}
+    .bar{display:flex; gap:10px; flex-wrap:wrap}
+    .badge{flex:1; min-width:120px; background:#eef5ff; color:#0b3b6f; padding:10px 12px; border-radius:10px; font-weight:700; text-align:center}
+    .grid{display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:18px 0}
+    .tile{
+      min-width:56px; padding:14px 16px; border-radius:12px; background:#f3f6fb; border:2px solid #dbe6ff;
+      font-weight:800; font-size:22px; cursor:pointer; transform:translateZ(0); transition:all .15s ease;
+      user-select:none; box-shadow:0 3px 8px rgba(0,0,0,.07);
+    }
+    .tile:hover{transform:translateY(-2px)}
+    .tile.used{opacity:.35; pointer-events:none}
+    .word{
+      min-height:56px; display:flex; align-items:center; justify-content:center; background:#f8fbff; border:2px dashed #cfe0ff;
+      border-radius:12px; font-size:28px; font-weight:900; letter-spacing:.08em; padding:8px; margin-bottom:12px
+    }
+    .controls{display:flex; flex-wrap:wrap; gap:10px; justify-content:center}
+    button{
+      background:var(--blue); color:#fff; border:none; padding:12px 16px; border-radius:10px; font-weight:800; cursor:pointer;
+      box-shadow:0 6px 14px rgba(11,116,255,.2); transition:transform .15s ease, background .2s ease
+    }
+    button.secondary{background:#e9f1ff; color:#0b3b6f; box-shadow:none}
+    button.warn{background:var(--bad)}
+    button.success{background:var(--ok)}
+    button:hover{transform:translateY(-2px)}
+    .hint{color:#335a86; font-size:14px; text-align:center; margin-top:6px}
+    dialog{border:none; border-radius:14px; padding:0; width:min(520px, 96%); box-shadow:0 20px 60px rgba(0,0,0,.25)}
+    .modal{padding:20px}
+    .modal h3{margin:0 0 10px; color:#0b3b6f}
+    .row{display:flex; gap:10px; margin:10px 0}
+    input[type=text]{flex:1; padding:10px 12px; border:1px solid #c9d7ef; border-radius:10px; font-size:16px}
+    ol{margin:0; padding:0 0 0 20px}
+    .empty{color:#6b7f98}
+    @media (max-width:480px){
+      .tile{min-width:48px; font-size:20px; padding:12px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🧠 Tıbbi Terminoloji Kelime Oyunu</h1>
+    <div class="sub">Üstteki harflere tıklayarak anlamlı <b>tıbbi</b> kelimeyi oluştur. Doğruysa otomatik sonraki seviyeye geçer.</div>
+
+    <div class="bar">
+      <div class="badge">Seviye: <span id="lvl">1</span></div>
+      <div class="badge">Puan: <span id="pts">0</span></div>
+      <div class="badge">Kalan: <span id="left">10</span></div>
+    </div>
+
+    <div id="tiles" class="grid" aria-label="Harfler"></div>
+    <div id="current" class="word" aria-live="polite"></div>
+
+    <div class="controls">
+      <button id="back" class="secondary">Geri Sil</button>
+      <button id="clear" class="secondary">Temizle</button>
+      <button id="check" class="success">Onayla</button>
+      <button id="finish" class="warn">Bitir & Kaydet</button>
+      <button id="board" class="secondary">Liderlik Tablosu</button>
+    </div>
+    <div id="clue" class="hint"></div>
+  </div>
+
+  <dialog id="nameDlg">
+    <div class="modal">
+      <h3>Skorunu Kaydet</h3>
+      <div class="row">
+        <input id="player" type="text" maxlength="20" placeholder="Adınız">
+        <button id="save" class="success">Kaydet</button>
+        <button id="cancel" class="secondary">Kapat</button>
+      </div>
+      <div><small>Skorlar yalnızca bu cihazda saklanır (localStorage).</small></div>
+    </div>
+  </dialog>
+
+  <dialog id="boardDlg">
+    <div class="modal">
+      <h3>🏆 Liderlik Tablosu (Top 10)</h3>
+      <ol id="list"></ol>
+      <div class="row">
+        <button id="wipe" class="warn">Verileri Temizle</button>
+        <button id="closeBoard" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </dialog>
+
+<script>
+// --- Tıbbi terminoloji: 4–5 harfli, Türkçe karakter destekli ---
+const WORDS = [
+  "ABSE","APNE","APSE","DOKU","KAS","KIST","NEZLE","GRIP","GRİP","RAHIM","RAHİM","VIRUS","VİRÜS",
+  "TUMOR","TÜMÖR","ODEM","ÖDEM","NÖRON","NORON","KOLIK","KOLİK","AKNE","AGRI","AĞRI","KRUP","KEMIK","KEMİK",
+  "KAN","KORSE" // kısa/temel tıbbi kullanımlar içerir
+].filter(w => w.length>=4 && w.length<=5);
+
+// Oyun durumu
+let level = 1, points = 0, remaining = 10; // 10 kelimelik seri
+let target = "";            // doğru kelime
+let formed = "";            // oyuncunun oluşturduğu
+let usedIdx = new Set();    // tıklanan harf indeksleri
+
+// UI
+const $tiles = document.getElementById("tiles");
+const $current = document.getElementById("current");
+const $lvl = document.getElementById("lvl");
+const $pts = document.getElementById("pts");
+const $left = document.getElementById("left");
+const $clue = document.getElementById("clue");
+
+// Kontroller
+document.getElementById("back").addEventListener("click", backspace);
+document.getElementById("clear").addEventListener("click", clearWord);
+document.getElementById("check").addEventListener("click", checkWord);
+document.getElementById("finish").addEventListener("click", openSaveDialog);
+document.getElementById("board").addEventListener("click", openBoard);
+
+// Modallar
+const nameDlg = document.getElementById("nameDlg");
+const boardDlg = document.getElementById("boardDlg");
+document.getElementById("save").addEventListener("click", saveScore);
+document.getElementById("cancel").addEventListener("click", () => nameDlg.close());
+document.getElementById("closeBoard").addEventListener("click", () => boardDlg.close());
+document.getElementById("wipe").addEventListener("click", () => {
+  if(confirm("Tüm kayıtları silmek istediğine emin misin?")) {
+    localStorage.removeItem("medWordLeaderboard");
+    renderBoard();
+  }
+});
+
+// Yardımcılar
+const rnd = (n) => Math.floor(Math.random()*n);
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=rnd(i+1); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+const normalize = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,""); // kıyaslamada esneklik
+
+// Yeni seviye
+function newLevel(){
+  formed = ""; usedIdx.clear();
+  $lvl.textContent = level; $pts.textContent = points; $left.textContent = remaining;
+  // aynı kelime üst üste gelmesin diye rastgele seç
+  target = WORDS[rnd(WORDS.length)];
+  // kelimeyi karıştır, ama aynı sırayı verme (gerekirse tekrar karıştır)
+  let letters = target.split("");
+  let mixed;
+  do { mixed = shuffle([...letters]); } while (mixed.join("") === target && letters.length>1);
+  // 4-5 harf göster: zaten kelime uzunluğu kadar
+  $tiles.innerHTML = "";
+  mixed.forEach((ch, idx) => {
+    const b = document.createElement("button");
+    b.className = "tile";
+    b.textContent = ch.toUpperCase();
+    b.addEventListener("click", () => {
+      if(usedIdx.has(idx)) return;
+      usedIdx.add(idx);
+      b.classList.add("used");
+      formed += ch;
+      $current.textContent = formed.toUpperCase();
+    });
+    $tiles.appendChild(b);
+  });
+  $current.textContent = "";
+  // küçük ipucu: tanım (çok basit; yalnızca örnek)
+  $clue.textContent = hintFor(target);
+}
+
+// Basit ipuçları
+function hintFor(w){
+  const base = normalize(w);
+  if(["ABSE","APSE"].includes(w)) return "İçi irin dolu boşluk.";
+  if(base==="APNE") return "Solunumun kısa süreli durması.";
+  if(base==="DOKU") return "Hücre topluluğu.";
+  if(base==="KIST") return "Kapsüllü içi sıvı dolu kese.";
+  if(base==="NEZLE"||base==="GRIP"||base==="GRİP") return "Üst solunum yolları enfeksiyonu.";
+  if(base==="RAHIM"||base==="RAHİM") return "Uterus.";
+  if(base==="VIRUS"||base==="VİRÜS") return "Hücre içinde çoğalan etken.";
+  if(base==="TUMOR"||base==="TÜMÖR") return "Anormal doku kitlesi.";
+  if(base==="ODEM"||base==="ÖDEM") return "Dokularda sıvı birikimi.";
+  if(base==="NÖRON"||base==="NORON") return "Sinir hücresi.";
+  if(base==="KOLIK"||base==="KOLİK") return "Kramplı karın ağrısı.";
+  if(base==="AKNE") return "Sivilce.";
+  if(base==="AGRI"||base==="AĞRI") return "Hoş olmayan duyusal deneyim.";
+  if(base==="KRUP") return "Çocuklarda havlar tarzı öksürükle seyreden enf.";
+  if(base==="KEMIK"||base==="KEMİK") return "İskelet dokusu.";
+  return "Tıbbi terim.";
+}
+
+// İşlevler
+function backspace(){
+  if(!formed) return;
+  formed = formed.slice(0,-1);
+  // son kullanılan harfi bul ve serbest bırak
+  const tiles = [...document.querySelectorAll(".tile")];
+  for(let i=tiles.length-1;i>=0;i--){
+    if(tiles[i].classList.contains("used")){
+      tiles[i].classList.remove("used");
+      usedIdx.delete(i);
+      break;
+    }
+  }
+  $current.textContent = formed.toUpperCase();
+}
+function clearWord(){
+  formed = "";
+  usedIdx.clear();
+  document.querySelectorAll(".tile.used").forEach(t=>t.classList.remove("used"));
+  $current.textContent = "";
+}
+function checkWord(){
+  const ok = normalize(formed.toUpperCase()) === normalize(target.toUpperCase());
+  if(ok){
+    points += 10;
+    remaining = Math.max(0, remaining-1);
+    flash($current, "success");
+    if(remaining === 0){
+      // seri bitti
+      openSaveDialog(true);
+    }else{
+      level++;
+      setTimeout(newLevel, 350);
+    }
+  }else{
+    flash($current, "warn");
+  }
+  $pts.textContent = points;
+}
+function flash(el, kind){
+  el.style.transition = "background .15s ease";
+  el.style.background = kind==="success" ? "rgba(34,197,94,.15)" : "rgba(239,68,68,.15)";
+  setTimeout(()=>{ el.style.background=""; }, 250);
+}
+
+// Liderlik tablosu
+function openSaveDialog(auto=false){
+  document.getElementById("player").value = "";
+  nameDlg.showModal();
+  if(auto) nameDlg.querySelector("h3").textContent = "Tebrikler! Seriyi bitirdin — Skorunu Kaydet";
+  else nameDlg.querySelector("h3").textContent = "Skorunu Kaydet";
+}
+function saveScore(){
+  const name = (document.getElementById("player").value || "İsimsiz").slice(0,20);
+  const rec = { name, score: points, level, date: new Date().toLocaleString("tr-TR") };
+  const table = JSON.parse(localStorage.getItem("medWordLeaderboard") || "[]");
+  table.push(rec);
+  table.sort((a,b)=> b.score-a.score || b.level-a.level);
+  const top = table.slice(0,10);
+  localStorage.setItem("medWordLeaderboard", JSON.stringify(top));
+  nameDlg.close();
+  renderBoard();
+  openBoard();
+  // Yeni seri için reset
+  level = 1; points = 0; remaining = 10; newLevel();
+}
+function openBoard(){
+  renderBoard();
+  boardDlg.showModal();
+}
+function renderBoard(){
+  const $list = document.getElementById("list");
+  const table = JSON.parse(localStorage.getItem("medWordLeaderboard") || "[]");
+  $list.innerHTML = "";
+  if(!table.length){
+    const li = document.createElement("li");
+    li.className="empty"; li.textContent="Henüz kayıt yok.";
+    $list.appendChild(li); return;
+  }
+  table.forEach((r,i)=>{
+    const li = document.createElement("li");
+    li.textContent = `${i+1}. ${r.name} — Puan: ${r.score}, Seviye: ${r.level} (${r.date})`;
+    $list.appendChild(li);
+  });
+}
+
+// Başlat
+newLevel();
+</script>
+</body>
+</html>
